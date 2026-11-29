@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { MAX_REPAIR_ATTEMPTS } from "@/app/lib/researchQualityPolicy";
 import type { BlogPost } from "@/app/lib/blogContent";
@@ -193,7 +194,12 @@ export async function getRecentPostsNeedingCovers() {
   return rows.map((row) => ({
     post: parseContent(row.content),
     previousSource: row.previous_source,
-  })).filter(({ post }) => !post.imageSrc?.trim() || post.imageSrc.startsWith("/api/research-image?"));
+  })).filter(({ post }) => {
+    if (!post.imageSrc?.trim() || post.imageSrc.startsWith("/api/research-image?")) return true;
+    if (post.slug !== "a-sterile-folliculocentric-acneiform-eruption-mimicking-infection-after-hair") return false;
+    const oldId = createHash("sha256").update(`higgsfield-ai/soul/v2/standard:${post.slug}`).digest("hex");
+    return post.imageSrc === `/api/research-cover/${oldId}`;
+  });
 }
 
 export async function updateResearchCover(

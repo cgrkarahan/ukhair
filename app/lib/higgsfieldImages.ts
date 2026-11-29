@@ -10,11 +10,34 @@ const model = "higgsfield-ai/soul/v2/standard";
 
 type CoverArticle = { slug: string; title: string; description: string };
 
+function coverScene(article: CoverArticle) {
+  const topic = `${article.title} ${article.description}`.toLowerCase();
+  if (/transplant|folliculocentric/.test(topic)) {
+    return "A dermatologist gently parts a fictional adult's hair to examine the scalp during a follow-up consultation. Rear three-quarter view, with the hairline and clinician's hands in focus.";
+  }
+  if (/microscop|histolog|biops/.test(topic)) {
+    return "A close-up of a laboratory microscope focusing on an unlabelled glass slide in a dermatopathology lab.";
+  }
+  if (/traction alopecia/.test(topic)) {
+    return "Close-up from the side of a fictional adult with loosely held natural hair, showing the temple and hairline clearly in soft daylight.";
+  }
+  if (/alopecia areata/.test(topic)) {
+    return "A fictional adult seen from behind during a scalp consultation, with a small patch of hair loss visible among natural hair.";
+  }
+  if (/diet|nutrition/.test(topic)) {
+    return "A fictional adult with naturally textured hair preparing a simple meal of vegetables and pulses in a bright kitchen, candid side view.";
+  }
+  if (/female pattern|women with/.test(topic)) {
+    return "A close overhead view of a fictional adult woman with mildly widened central hair parting during a scalp consultation.";
+  }
+  return "A close view of a fictional adult's scalp and hair as a dermatologist examines the parting with a handheld dermatoscope.";
+}
+
 export async function generateResearchCover(article: CoverArticle): Promise<ResearchImageSelection | null> {
   const key = process.env.HF_CREDENTIALS?.trim();
   if (!key) return null;
 
-  const id = createHash("sha256").update(`${model}:${article.slug}`).digest("hex");
+  const id = createHash("sha256").update(`${model}:photo-v2:${article.slug}`).digest("hex");
   const imageSrc = `/api/research-cover/${id}`;
   const selection: ResearchImageSelection = {
     imageSrc,
@@ -29,7 +52,7 @@ export async function generateResearchCover(article: CoverArticle): Promise<Rese
   const submit = await fetch(`${origin}/${model}`, {
     method: "POST", headers, signal, redirect: "error",
     body: JSON.stringify({
-      prompt: `Create a wide editorial photograph for a UK hair-health research article. Choose one clearly relevant subject based on the title and summary. Use natural daylight, realistic textures and respectful framing. Depict fictional people only. Avoid text, logos, before-and-after effects, visible drug brands, and imagery implying a proven result.\nTitle: ${article.title}\nSummary: ${article.description.slice(0, 400)}`,
+      prompt: `${coverScene(article)} One full-bleed landscape photograph, one continuous scene, natural textures and soft daylight. All surfaces and objects are blank and unbranded. No lettering, numbers, captions, logos, symbols, page layouts, inset photos, split screens or collages. No before-and-after presentation.`,
       resolution: "1080p", aspect_ratio: "16:9", batch_size: 1, enhance_prompt: false,
     }),
   });
