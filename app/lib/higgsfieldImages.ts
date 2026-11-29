@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import sharp from "sharp";
+import OpenAI from "openai";
 import type { ResearchImageSelection } from "./openverseImages";
 import { getStoredResearchCover, saveResearchCover } from "./blogDatabase";
 
@@ -9,6 +10,33 @@ const origin = "https://api.higgsfield.ai";
 const model = "higgsfield-ai/soul/v2/standard";
 
 type CoverArticle = { slug: string; title: string; description: string };
+
+async function reviewCover(article: CoverArticle, cover: Buffer) {
+  const client = new OpenAI({ timeout: 8_000, maxRetries: 0 });
+  const preview = await sharp(cover).resize({ width: 1024, withoutEnlargement: true }).webp().toBuffer();
+  const response = await client.responses.create({
+    model: process.env.OPENAI_IMAGE_MODEL || "gpt-4.1-mini",
+    max_output_tokens: 160,
+    input: [{
+      role: "user",
+      content: [
+        { type: "input_text", text: `Review this blog cover for the topic below. Approve only a single coherent photograph directly relevant to the topic. Reject any visible text or pseudo-text, watermark, inset, split screen, collage, before/after layout, or implausible clinical detail. If uncertain, reject. Describe only visible details for alt text. Article topic: ${article.title}` },
+        { type: "input_image", image_url: `data:image/webp;base64,${preview.toString("base64")}`, detail: "high" },
+      ],
+    }],
+    text: { format: {
+      type: "json_schema", name: "cover_review", strict: true,
+      schema: {
+        type: "object", additionalProperties: false,
+        properties: { approved: { type: "boolean" }, alt: { type: "string" } },
+        required: ["approved", "alt"],
+      },
+    } },
+  });
+  const result = JSON.parse(response.output_text) as { approved: boolean; alt: string };
+  if (result.approved !== true || !result.alt?.trim()) throw new Error("Cover rejected by visual review");
+  return result.alt.trim().slice(0, 160);
+}
 
 function coverScene(article: CoverArticle) {
   const topic = `${article.title} ${article.description}`.toLowerCase();
@@ -37,7 +65,7 @@ export async function generateResearchCover(article: CoverArticle): Promise<Rese
   const key = process.env.HF_CREDENTIALS?.trim();
   if (!key) return null;
 
-  const id = createHash("sha256").update(`${model}:photo-v2:${article.slug}`).digest("hex");
+  const id = createHash("sha256").update(`${model}:photo-v3:${article.slug}`).digest("hex");
   const imageSrc = `/api/research-cover/${id}`;
   const selection: ResearchImageSelection = {
     imageSrc,
@@ -92,6 +120,7 @@ export async function generateResearchCover(article: CoverArticle): Promise<Rese
       .webp({ quality: 82 })
       .toBuffer();
     if (cover.length > 4_000_000) throw new Error(`Compressed cover is too large: ${cover.length} bytes`);
+    selection.imageAlt = await reviewCover(article, cover);
     await saveResearchCover(id, "image/webp", cover.toString("base64"));
     return selection;
   }
