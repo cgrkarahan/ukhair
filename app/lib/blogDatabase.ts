@@ -196,7 +196,7 @@ export async function getRecentPostsNeedingCovers() {
     previousSource: row.previous_source,
   })).filter(({ post }) => {
     if (!post.imageSrc?.trim() || post.imageSrc.startsWith("/api/research-image?")) return true;
-    return ["", ":photo-v2"].some((version) => {
+    return ["", ":photo-v2", ":photo-v3", ":photo-v4", ":photo-v5"].some((version) => {
       const oldId = createHash("sha256").update(`higgsfield-ai/soul/v2/standard${version}:${post.slug}`).digest("hex");
       return post.imageSrc === `/api/research-cover/${oldId}`;
     });
