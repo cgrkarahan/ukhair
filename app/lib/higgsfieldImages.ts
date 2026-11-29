@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import sharp from "sharp";
 import type { ResearchImageSelection } from "./openverseImages";
 import { getStoredResearchCover, saveResearchCover } from "./blogDatabase";
 
@@ -60,8 +61,15 @@ export async function generateResearchCover(article: CoverArticle): Promise<Rese
       throw new Error("Higgsfield returned an invalid cover image");
     }
     const bytes = Buffer.from(await media.arrayBuffer());
-    if (!bytes.length || bytes.length > 4_000_000) throw new Error("Invalid cover size");
-    await saveResearchCover(id, mime, bytes.toString("base64"));
+    if (!bytes.length || bytes.length > 16_000_000) {
+      throw new Error(`Invalid Higgsfield source size: ${bytes.length} bytes`);
+    }
+    const cover = await sharp(bytes, { limitInputPixels: 12_000_000 })
+      .resize({ width: 1600, height: 900, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer();
+    if (cover.length > 4_000_000) throw new Error(`Compressed cover is too large: ${cover.length} bytes`);
+    await saveResearchCover(id, "image/webp", cover.toString("base64"));
     return selection;
   }
   throw new Error("Higgsfield cover generation timed out");
