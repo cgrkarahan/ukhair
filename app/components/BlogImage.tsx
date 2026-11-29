@@ -17,7 +17,7 @@ export default function BlogImage({
   style,
   loading = "lazy",
 }: BlogImageProps) {
-  if (/^https:\/\//i.test(src) || src.startsWith("/api/research-image")) {
+  if (/^https:\/\//i.test(src) || /^\/api\/research-(image|cover)\b/.test(src)) {
     return (
       // Licensed remote originals and article-specific fallback illustrations
       // intentionally bypass Next image optimisation, so publishing never

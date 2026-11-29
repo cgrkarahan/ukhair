@@ -1,4 +1,5 @@
 import "server-only";
+import { generateResearchCover } from "@/app/lib/higgsfieldImages";
 
 import { blogPosts, type BlogPost, type BlogSource } from "@/app/lib/blogContent";
 import {
@@ -1028,6 +1029,12 @@ async function selectResearchImage(
   candidate: EuropePmcResult,
   researchTopic: string,
 ) {
+  try {
+    const generated = await generateResearchCover(article);
+    if (generated) return generated;
+  } catch (error) {
+    console.warn("Higgsfield cover unavailable", error instanceof Error ? error.message : "Unknown error");
+  }
   const usedImages = await getUsedResearchImages();
   try {
     const licensedImage = await findFreeResearchImage(

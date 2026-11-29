@@ -162,6 +162,56 @@ function parseContent(value: BlogPost | string): BlogPost {
   return correction ? { ...post, ...correction } : post;
 }
 
+export async function getStoredResearchCover(id: string) {
+  const sql = database();
+  const [table] = (await sql`SELECT to_regclass('automated_research_covers') AS name`) as { name: string | null }[];
+  if (!table?.name) return null;
+  const [cover] = (await sql`
+    SELECT mime, encoded FROM automated_research_covers WHERE id = ${id}
+  `) as { mime: string; encoded: string }[];
+  return cover ?? null;
+}
+
+export async function saveResearchCover(id: string, mime: string, encoded: string) {
+  const sql = database();
+  await sql`
+    CREATE TABLE IF NOT EXISTS automated_research_covers (
+      id text PRIMARY KEY, mime text NOT NULL, encoded text NOT NULL
+    )
+  `;
+  await sql`
+    INSERT INTO automated_research_covers (id, mime, encoded)
+    VALUES (${id}, ${mime}, ${encoded}) ON CONFLICT (id) DO NOTHING
+  `;
+}
+
+export async function getRecentPostsNeedingCovers() {
+  const rows = (await database()`
+    SELECT content, COALESCE(content ->> 'imageSrc', '') AS previous_source FROM automated_blog_posts
+    ORDER BY published_at DESC, slug LIMIT 14
+  `) as (StoredPostRow & { previous_source: string })[];
+  return rows.map((row) => ({
+    post: parseContent(row.content),
+    previousSource: row.previous_source,
+  })).filter(({ post }) => !post.imageSrc?.trim() || post.imageSrc.startsWith("/api/research-image?"));
+}
+
+export async function updateResearchCover(
+  slug: string,
+  previousSource: string,
+  cover: Pick<BlogPost, "imageSrc" | "imageAlt" | "imagePosition">,
+  metadata: Record<string, unknown>,
+) {
+  const rows = (await database()`
+    UPDATE automated_blog_posts
+    SET content = (content - 'imageCredit') || ${JSON.stringify(cover)}::jsonb,
+        image_metadata = ${JSON.stringify(metadata)}::jsonb
+    WHERE slug = ${slug} AND COALESCE(content ->> 'imageSrc', '') = ${previousSource}
+    RETURNING slug
+  `) as { slug: string }[];
+  return rows.length === 1;
+}
+
 function parseJsonValue<T>(value: T | string): T {
   return typeof value === "string" ? (JSON.parse(value) as T) : value;
 }
