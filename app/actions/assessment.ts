@@ -5,6 +5,7 @@ import type {
   AssessmentActionState,
   AssessmentSubmission,
 } from "@/app/lib/assessmentForm";
+import { sendToLeadHub } from "@/app/lib/leadHub";
 
 const HONEYPOT_FIELD = "__ukhair_contact_check";
 const MARKETING_CONSENT_WORDING =
@@ -230,6 +231,26 @@ export async function submitAssessment(
         "Your photos could not be read. Please try again or submit without photos.",
     };
   }
+
+  // Copy into the shared Lead Hub sheet first, so the lead is kept even if email fails.
+  await sendToLeadHub({
+    name: submission.fullName,
+    email: submission.email,
+    phone: submission.phone,
+    message: [
+      submission.message,
+      submission.location && `Location: ${submission.location}`,
+      submission.ukOnlyOrOpenToTurkey && `UK/Turkey: ${submission.ukOnlyOrOpenToTurkey}`,
+      submission.hairLossStage && `Hair loss: ${submission.hairLossStage}`,
+      `Marketing consent: ${submission.marketingConsent}`,
+    ].filter(Boolean).join(" | "),
+    treatment: submission.primaryConcern,
+    page_url: submission.landingPage,
+    utm_source: submission.utmSource,
+    utm_medium: submission.utmMedium,
+    utm_campaign: submission.utmCampaign,
+    gclid: submission.gclid || submission.gbraid || submission.wbraid,
+  });
 
   const resendApiKey = process.env.RESEND_API_KEY;
   const notificationEmail = process.env.LEAD_NOTIFICATION_EMAIL;
